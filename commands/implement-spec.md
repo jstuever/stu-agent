@@ -10,7 +10,7 @@ Implement a technical specification from a local file.
 
 ## Arguments
 
-- `<file>`: A path to a spec file (e.g., .claude/spec.md)
+- `<file>`: A path to a spec file (e.g., .work/spec.md)
 
 ## Description
 
@@ -82,7 +82,7 @@ Based on the testing strategy in the spec:
 ## Example
 
 ```bash
-/implement-spec .claude/spec.md
+/implement-spec .work/spec.md
 ```
 
 ## Notes

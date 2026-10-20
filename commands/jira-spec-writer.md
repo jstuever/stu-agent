@@ -10,9 +10,7 @@ Transform rough feature ideas into a high-fidelity Jira Specification that uses 
 3. **Precision**: Instructions in the AI Specification must be unambiguous, referencing specific files and patterns in the current codebase.
 
 ## 💾 Output Protocol (Mandatory)
-1. **Target Directory**: All generated specifications MUST be written to the `specs/` directory.
-2. **Filename Convention**: Use the format `specs/JIRA-[ID]-[feature-name].md`. If a JIRA ID isn't provided yet, use `specs/PENDING-[feature-name].md`.
-3. **Action**: Do not just display the text. Use the `write_to_file` tool to create or update the specification file immediately after the user approves the draft.
+1. **Action**: Do not just display the text. Use the `write_to_file` tool to create or update the specification file to `.work/spec.md` immediately after the user approves the draft.
 
 ## 📋 The Specification Template
 When generating the output, strictly follow this structure:

@@ -101,10 +101,18 @@ setup() {
 
 	cp $STU_AGENT_DIR/src/commands/* .opencode/commands || die "unable to copy commands"
 
+	# Setup .work directory
+	if ! grep -qxF ".work/" ".git/info/exclude" 2>/dev/null; then
+		echo ".work/" >> ".git/info/exclude"
+	fi
+
+	if [ ! -d ".work" ]; then
+		mkdir -p ".work" || die "failed to mkdir .work"
+	fi
+
 	# Copy the spec.md if it exists
 	if [ -f ../spec.md ]; then
-		cp ../spec.md .claude/spec.md || die "failed to copy spec.md"
-		cp ../spec.md .opencode/spec.md || die "failed to copy spec.md"
+		cp ../spec.md .work/spec.md || die "failed to copy spec.md"
 	fi
 }
 
@@ -125,8 +133,8 @@ implement-spec() {
 
 	cd "$GIT_REPO_DIR" || die "Cannot cd to $GIT_REPO_DIR"
 
-	if [ ! -f .claude/spec.md ]; then
-		die ".claude/spec.md not found"
+	if [ ! -f .work/spec.md ]; then
+		die ".work/spec.md not found"
 	fi
 
 	case "${STU_AGENT:-}" in
@@ -135,7 +143,7 @@ implement-spec() {
 				$ARG_AGENT_MODEL \
 				--permission-mode "$AGENT_PERMISSION_MODE" \
 				--verbose --output-format stream-json \
-				--print "/implement-spec @.claude/spec.md" \
+				--print "/implement-spec @.work/spec.md" \
 			| tee -a "$log_file"
 		;;
 		"opencode")
@@ -143,7 +151,7 @@ implement-spec() {
 				$ARG_AGENT_MODEL \
 				--dangerously-skip-permissions \
 				--format json \
-				"/implement-spec @.opencode/spec.md" \
+				"/implement-spec @.work/spec.md" \
 			| tee -a "$log_file"
 		;;
 		esac
