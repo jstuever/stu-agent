@@ -169,6 +169,11 @@ pre-commit-review() {
 
 	cd "$GIT_REPO_DIR" || die "Cannot cd to $GIT_REPO_DIR"
 
+	git add .
+	if git diff --cached --quiet; then
+		die "No changes found to review"
+	fi
+
 	case "${STU_AGENT:-}" in
 		"claude")
 			$time_cmd $AGENT_CONTAINER_CMD \
