@@ -25,15 +25,17 @@ RUN dnf install -y \
     pcp-export-pcp2json \
     && dnf clean all
 
-# Create agent user with root group for OpenShift compatibility
-RUN useradd -m -u 1000 -g 0 -s /bin/bash agent
+# Create agent user
+ARG USER_UID=1000
+RUN useradd -m -u "${USER_UID}" -s /bin/bash agent
 
 # Copy ai-helpers repository to /opt/ai-helpers
 COPY ./ai-helpers /opt/ai-helpers
-RUN chown -R agent:root /opt/ai-helpers
+RUN chown -R agent:agent /opt/ai-helpers
 
 # Create Claude configuration directory and copy settings
 #   Note: We pre-configure known_marketplaces.json because extraKnownMarketplaces doesn't seem to work in non-interactive mode.
+ENV CLAUDE_CONFIG_DIR="/home/agent/.claude"
 RUN mkdir -p /home/agent/.claude/plugins
 COPY ai-helpers/images/claude-settings.json /home/agent/.claude/settings.json
 COPY ai-helpers/images/known_marketplaces.json /home/agent/.claude/plugins/known_marketplaces.json
@@ -42,14 +44,15 @@ COPY ai-helpers/images/known_marketplaces.json /home/agent/.claude/plugins/known
 RUN mkdir -p /home/agent/.config/opencode
 
 # Ensure agent owns home
-RUN chown -R agent:root /home/agent
+RUN chown -R agent:agent /home/agent
 
 # Create workspace directory
-RUN mkdir -p /workspace && chown -R agent:root /workspace
+RUN mkdir -p /workspace && chown -R agent:agent /workspace
 WORKDIR /workspace
 
 # Switch to agent user
 USER agent
+ENV HOME="/home/agent"
 
 # Install Claude Code CLI using the official installation script
 RUN curl -fsSL https://claude.ai/install.sh | bash
@@ -61,17 +64,11 @@ RUN curl -fsSL https://opencode.ai/v2/install | VERSION= bash
 # Symlink opencode to ~/.local/bin
 RUN ln -sf /home/agent/.opencode/bin/opencode /home/agent/.local/bin/opencode
 
-# In CI, OpenShift uses a random UID, but in the root group
-RUN chmod -R g+rwx /home/agent && \
-  chmod -R g+rwx /opt/ai-helpers && \
-  chmod -R g+rwx /workspace
-
 # Ensure ~/.local/bin is in PATH for the entrypoint
 ENV PATH="/home/agent/.local/bin:${PATH}"
-ENV CLAUDE_CONFIG_DIR="/home/agent/.claude"
 
 # Set Claude Code as the default command
-ENTRYPOINT ["claude"]
+ENTRYPOINT ["opencode"]
 
 # Default to showing help
 CMD ["--help"]

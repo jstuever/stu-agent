@@ -47,7 +47,7 @@ build() {
 		git clone $AI_HELPERS_REPO $STU_AGENT_DIR/src/ai-helpers
 	fi
 	cd $STU_AGENT_DIR/src
-	podman build -f images/Dockerfile -t stu-agent .
+	podman build -f images/Dockerfile -t stu-agent --build-arg USER_UID="$(id -u)" .
 }
 
 case "${1-}" in
@@ -120,6 +120,6 @@ podman run -it --rm \
 	$GO_CACHE_ARG \
 	-v $PWD:/workspace:z \
 	-w /workspace \
-	--userns=keep-id:uid=1000,gid=1000 \
+	--userns=keep-id \
 	--entrypoint="$STU_AGENT" \
 	stu-agent "${@:-$AGENT_DEFAULT_ARGS}"
