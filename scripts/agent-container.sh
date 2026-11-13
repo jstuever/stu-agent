@@ -11,6 +11,7 @@ PULL_SECRET="${PULL_SECRET:-$STU_AGENT_DIR/pull-secret.json}"
 
 # Configure agent
 STU_AGENT="${STU_AGENT:-opencode}"
+STU_AGENT_ENGINE="${STU_AGENT_ENGINE:-podman}"
 STU_AGENT_PROVIDER="${STU_AGENT_PROVIDER:-vertex}"
 
 # Configure Vertex provider
@@ -24,7 +25,11 @@ STU_AGENT_PROVIDER_KEY="${STU_AGENT_PROVIDER_KEY:-}"
 # Configure Go cache
 GO_CACHE_ARG=""
 if [[ -n "$AGENT_CONTAINER_GO_CACHE" ]]; then
-	GO_CACHE_ARG=" --volume $AGENT_CONTAINER_GO_CACHE:/go/.cache:z"
+	case "${STU_AGENT_ENGINE}" in
+		"podman")
+			GO_CACHE_ARG=" --volume $AGENT_CONTAINER_GO_CACHE:/go/.cache:z"
+		;;
+	esac
 fi
 
 usage() {
@@ -72,8 +77,6 @@ if [[ "$PWD" == "$HOME" ]]; then
 fi
 
 case "${STU_AGENT_PROVIDER}" in
-	"custom")
-	;;
 	"vertex")
 		if [ -z "$VERTEX_PROJECT_ID" ]; then
 			echo "You must set VERTEX_PORJECT_ID envornmnet variable"
@@ -87,39 +90,45 @@ case "${STU_AGENT_PROVIDER}" in
 			exit 1
 		fi
 	;;
-	*)
-		echo "Invalid value for STU_AGENT_PROVIDER: ${STU_AGENT_PROVIDER}"
-		exit 1
-	;;
 esac
 
 AGENT_ENV=""
 AGENT_DEFAULT_ARGS=""
-case "${STU_AGENT-}/${STU_AGENT_PROVIDER-}" in
-	"claude/vertex")
+case "${STU_AGENT_ENGINE-}/${STU_AGENT-}/${STU_AGENT_PROVIDER-}" in
+	"podman/claude/vertex")
+		AGENT_DEFAULT_ARGS="claude"
 		AGENT_ENV=" -e CLAUDE_CODE_USE_VERTEX=1 \
 			    -e CLOUD_ML_REGION=$VERTEX_REGION \
 			    -e ANTHROPIC_VERTEX_PROJECT_ID=$VERTEX_PROJECT_ID \
 			    -e CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1 \
 			    -v $STU_AGENT_DIR/gcloud:/home/agent/.config/gcloud:ro,z"
-		AGENT_DEFAULT_ARGS="claude"
 	;;
-	"opencode/vertex")
+	"podman/opencode/vertex")
 		AGENT_ENV=" -e GOOGLE_APPLICATION_CREDENTIALS=/home/agent/.config/gcloud/application_default_credentials.json \
 			    -e GOOGLE_CLOUD_PROJECT=$VERTEX_PROJECT_ID \
 			    -e VERTEX_LOCATION=$VERTEX_REGION \
 			    -v $STU_AGENT_DIR/gcloud:/home/agent/.config/gcloud:ro,z"
 	;;
-	"opencode/custom")
+	"podman/opencode/custom")
 		AGENT_ENV=" -e STU_AGENT_PROVIDER_KEY=$STU_AGENT_PROVIDER_KEY \
 		            -v $STU_AGENT_DIR/opencode-custom:/home/agent/.config/opencode:z "
+	;;
+	*)
+		echo "Unsupported configuration: ${STU_AGENT_ENGINE-}/${STU_AGENT-}/${STU_AGENT_PROVIDER-}"
+		exit 1
+	;;
 esac
 
-podman run -it --rm \
-	$AGENT_ENV \
-	$GO_CACHE_ARG \
-	-v $PWD:/workspace:z \
-	-w /workspace \
-	--userns=keep-id \
-	--entrypoint="$STU_AGENT" \
-	stu-agent "${@:-$AGENT_DEFAULT_ARGS}"
+case "${STU_AGENT_ENGINE}" in
+	"podman")
+		podman run -it --rm \
+			$AGENT_ENV \
+			$GO_CACHE_ARG \
+			-v $PWD:/workspace:z \
+			-w /workspace \
+			--userns=keep-id \
+			--entrypoint="$STU_AGENT" \
+			stu-agent "${@:-$AGENT_DEFAULT_ARGS}"
+		exit $?
+	;;
+esac
