@@ -11,6 +11,7 @@ PULL_SECRET="${PULL_SECRET:-$STU_AGENT_DIR/pull-secret.json}"
 
 # Configure agent
 STU_AGENT="${STU_AGENT:-opencode}"
+STU_AGENT_ENGINE="${STU_AGENT_ENGINE:-podman}"
 STU_AGENT_PROVIDER="${STU_AGENT_PROVIDER:-vertex}"
 
 # Configure Vertex provider
@@ -20,12 +21,6 @@ export CLOUDSDK_CONFIG="$STU_AGENT_DIR/gcloud"
 
 # Configure custom provider
 STU_AGENT_PROVIDER_KEY="${STU_AGENT_PROVIDER_KEY:-}"
-
-# Configure Go cache
-GO_CACHE_ARG=""
-if [[ -n "$AGENT_CONTAINER_GO_CACHE" ]]; then
-	GO_CACHE_ARG=" --volume $AGENT_CONTAINER_GO_CACHE:/go/.cache:z"
-fi
 
 usage() {
 	echo "Usage: $(basename $0) [build|auth|help]"
@@ -47,7 +42,7 @@ build() {
 		git clone $AI_HELPERS_REPO $STU_AGENT_DIR/src/ai-helpers
 	fi
 	cd $STU_AGENT_DIR/src
-	podman build -f images/Dockerfile -t stu-agent .
+	podman build -f images/Dockerfile -t stu-agent --build-arg USER_UID="$(id -u)" .
 }
 
 case "${1-}" in
@@ -72,8 +67,6 @@ if [[ "$PWD" == "$HOME" ]]; then
 fi
 
 case "${STU_AGENT_PROVIDER}" in
-	"custom")
-	;;
 	"vertex")
 		if [ -z "$VERTEX_PROJECT_ID" ]; then
 			echo "You must set VERTEX_PORJECT_ID envornmnet variable"
@@ -87,39 +80,76 @@ case "${STU_AGENT_PROVIDER}" in
 			exit 1
 		fi
 	;;
+esac
+
+AGENT_DEFAULT_ARGS=""
+AGENT_ENV=""
+AGENT_MOUNTS=""
+case "${STU_AGENT_ENGINE-}/${STU_AGENT-}/${STU_AGENT_PROVIDER-}" in
+	"openshell/opencode/custom")
+		AGENT_DEFAULT_ARGS="."
+		AGENT_MOUNTS="${AGENT_MOUNTS},{\"type\":\"bind\",\"source\":\"$STU_AGENT_DIR/opencode-custom\",\"target\":\"/home/agent/.config/opencode\",\"read_only\":false,\"selinux_label\":\"shared\"}"
+	;;
+	"podman/claude/vertex")
+		AGENT_DEFAULT_ARGS="claude"
+		AGENT_ENV=" -e CLAUDE_CODE_USE_VERTEX=1 \
+			    -e CLOUD_ML_REGION=$VERTEX_REGION \
+			    -e ANTHROPIC_VERTEX_PROJECT_ID=$VERTEX_PROJECT_ID \
+			    -e CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1"
+		AGENT_MOUNTS=" -v $STU_AGENT_DIR/gcloud:/home/agent/.config/gcloud:ro,z"
+	;;
+	"podman/opencode/vertex")
+		AGENT_DEFAULT_ARGS="."
+		AGENT_ENV=" -e GOOGLE_APPLICATION_CREDENTIALS=/home/agent/.config/gcloud/application_default_credentials.json \
+			    -e GOOGLE_CLOUD_PROJECT=$VERTEX_PROJECT_ID \
+			    -e VERTEX_LOCATION=$VERTEX_REGION"
+		AGENT_MOUNTS=" -v $STU_AGENT_DIR/gcloud:/home/agent/.config/gcloud:ro,z"
+	;;
+	"podman/opencode/custom")
+		AGENT_DEFAULT_ARGS="."
+		AGENT_ENV=" -e STU_AGENT_PROVIDER_KEY=$STU_AGENT_PROVIDER_KEY"
+		AGENT_MOUNTS=" -v $STU_AGENT_DIR/opencode-custom:/home/agent/.config/opencode:z "
+	;;
 	*)
-		echo "Invalid value for STU_AGENT_PROVIDER: ${STU_AGENT_PROVIDER}"
+		echo "Unsupported configuration: ${STU_AGENT_ENGINE-}/${STU_AGENT-}/${STU_AGENT_PROVIDER-}"
 		exit 1
 	;;
 esac
 
-AGENT_ENV=""
-AGENT_DEFAULT_ARGS=""
-case "${STU_AGENT-}/${STU_AGENT_PROVIDER-}" in
-	"claude/vertex")
-		AGENT_ENV=" -e CLAUDE_CODE_USE_VERTEX=1 \
-			    -e CLOUD_ML_REGION=$VERTEX_REGION \
-			    -e ANTHROPIC_VERTEX_PROJECT_ID=$VERTEX_PROJECT_ID \
-			    -e CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1 \
-			    -v $STU_AGENT_DIR/gcloud:/home/agent/.config/gcloud:ro,z"
-		AGENT_DEFAULT_ARGS="claude"
-	;;
-	"opencode/vertex")
-		AGENT_ENV=" -e GOOGLE_APPLICATION_CREDENTIALS=/home/agent/.config/gcloud/application_default_credentials.json \
-			    -e GOOGLE_CLOUD_PROJECT=$VERTEX_PROJECT_ID \
-			    -e VERTEX_LOCATION=$VERTEX_REGION \
-			    -v $STU_AGENT_DIR/gcloud:/home/agent/.config/gcloud:ro,z"
-	;;
-	"opencode/custom")
-		AGENT_ENV=" -e STU_AGENT_PROVIDER_KEY=$STU_AGENT_PROVIDER_KEY \
-		            -v $STU_AGENT_DIR/opencode-custom:/home/agent/.config/opencode:z "
-esac
+# Configure Go cache
+if [[ -n "$AGENT_CONTAINER_GO_CACHE" ]]; then
+	case "${STU_AGENT_ENGINE}" in
+		"openshell")
+			AGENT_MOUNTS="${AGENT_MOUNTS},{\"type\":\"bind\",\"source\":\"${AGENT_CONTAINER_GO_CACHE}\",\"target\":\"/go/.cache\",\"read_only\":false,\"selinux_label\":\"shared\"}"
+		;;
+		"podman")
+			AGENT_MOUNTS="${AGENT_MOUNTS} -v $AGENT_CONTAINER_GO_CACHE:/go/.cache:z"
+		;;
+	esac
+fi
 
-podman run -it --rm \
-	$AGENT_ENV \
-	$GO_CACHE_ARG \
-	-v $PWD:/workspace:z \
-	-w /workspace \
-	--userns=keep-id:uid=1000,gid=1000 \
-	--entrypoint="$STU_AGENT" \
-	stu-agent "${@:-$AGENT_DEFAULT_ARGS}"
+
+case "${STU_AGENT_ENGINE}" in
+	"openshell")
+		openshell sandbox create --tty \
+			--name test \
+			--from stu-agent:latest \
+			--provider stuagent \
+			--policy ${STU_AGENT_DIR}/src/openshell/policies/agent.yaml \
+			--driver-config-json "{\"podman\":{\"mounts\":[{\"type\":\"bind\",\"source\":\"${PWD}\",\"target\":\"/workspace/src\",\"read_only\":false,\"selinux_label\":\"shared\"}${AGENT_MOUNTS}]}}" \
+			--no-keep \
+			-- "$STU_AGENT" "${@:-$AGENT_DEFAULT_ARGS}"
+		exit $?
+	;;
+	"podman")
+		podman run -it --rm \
+			$AGENT_ENV \
+			$AGENT_MOUNTS \
+			-v $PWD:/workspace:z \
+			-w /workspace \
+			--userns=keep-id \
+			--entrypoint="$STU_AGENT" \
+			stu-agent "${@:-$AGENT_DEFAULT_ARGS}"
+		exit $?
+	;;
+esac
