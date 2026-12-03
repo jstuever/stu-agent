@@ -86,6 +86,10 @@ AGENT_DEFAULT_ARGS=""
 AGENT_ENV=""
 AGENT_MOUNTS=""
 case "${STU_AGENT_ENGINE-}/${STU_AGENT-}/${STU_AGENT_PROVIDER-}" in
+	"openshell/opencode/custom")
+		AGENT_DEFAULT_ARGS="."
+		AGENT_MOUNTS="${AGENT_MOUNTS},{\"type\":\"bind\",\"source\":\"$STU_AGENT_DIR/opencode-custom\",\"target\":\"/home/agent/.config/opencode\",\"read_only\":false,\"selinux_label\":\"shared\"}"
+	;;
 	"podman/claude/vertex")
 		AGENT_DEFAULT_ARGS="claude"
 		AGENT_ENV=" -e CLAUDE_CODE_USE_VERTEX=1 \
@@ -115,6 +119,9 @@ esac
 # Configure Go cache
 if [[ -n "$AGENT_CONTAINER_GO_CACHE" ]]; then
 	case "${STU_AGENT_ENGINE}" in
+		"openshell")
+			AGENT_MOUNTS="${AGENT_MOUNTS},{\"type\":\"bind\",\"source\":\"${AGENT_CONTAINER_GO_CACHE}\",\"target\":\"/go/.cache\",\"read_only\":false,\"selinux_label\":\"shared\"}"
+		;;
 		"podman")
 			AGENT_MOUNTS="${AGENT_MOUNTS} -v $AGENT_CONTAINER_GO_CACHE:/go/.cache:z"
 		;;
@@ -123,6 +130,17 @@ fi
 
 
 case "${STU_AGENT_ENGINE}" in
+	"openshell")
+		openshell sandbox create --tty \
+			--name test \
+			--from stu-agent:latest \
+			--provider stuagent \
+			--policy ${STU_AGENT_DIR}/src/openshell/policies/agent.yaml \
+			--driver-config-json "{\"podman\":{\"mounts\":[{\"type\":\"bind\",\"source\":\"${PWD}\",\"target\":\"/workspace/src\",\"read_only\":false,\"selinux_label\":\"shared\"}${AGENT_MOUNTS}]}}" \
+			--no-keep \
+			-- "$STU_AGENT" "${@:-$AGENT_DEFAULT_ARGS}"
+		exit $?
+	;;
 	"podman")
 		podman run -it --rm \
 			$AGENT_ENV \
