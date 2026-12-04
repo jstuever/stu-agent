@@ -22,6 +22,8 @@ GIT_UPSTREAM_URL="${GIT_UPSTREAM_URL:-https://github.com/jstuever/$GIT_REPO.git}
 GIT_UPSTREAM_BRANCH="${GIT_UPSTREAM_BRANCH:-main}"
 LOGS_DIR="$PWD/logs"
 
+export STU_AGENT_CONTAINER_NAME="${STU_AGENT_CONTAINER_NAME:-$(basename "$PWD")}"
+
 ARG_AGENT_MODEL=""
 if [[ -n "${AGENT_MODEL}" ]]; then
 	ARG_AGENT_MODEL="--model $AGENT_MODEL"

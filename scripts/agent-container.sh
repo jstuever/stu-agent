@@ -13,6 +13,7 @@ PULL_SECRET="${PULL_SECRET:-$STU_AGENT_DIR/pull-secret.json}"
 STU_AGENT="${STU_AGENT:-opencode}"
 STU_AGENT_ENGINE="${STU_AGENT_ENGINE:-podman}"
 STU_AGENT_PROVIDER="${STU_AGENT_PROVIDER:-vertex}"
+STU_AGENT_CONTAINER_NAME="${STU_AGENT_CONTAINER_NAME:-stuagent}"
 
 # Configure Vertex provider
 VERTEX_PROJECT_ID="${VERTEX_PROJECT_ID:-}"
@@ -132,7 +133,7 @@ fi
 case "${STU_AGENT_ENGINE}" in
 	"openshell")
 		openshell sandbox create --tty \
-			--name test \
+			--name "$STU_AGENT_CONTAINER_NAME" \
 			--from stu-agent:latest \
 			--provider stuagent \
 			--policy ${STU_AGENT_DIR}/src/openshell/policies/agent.yaml \
@@ -143,6 +144,7 @@ case "${STU_AGENT_ENGINE}" in
 	;;
 	"podman")
 		podman run -it --rm \
+			--name "$STU_AGENT_CONTAINER_NAME" \
 			$AGENT_ENV \
 			$AGENT_MOUNTS \
 			-v $PWD:/workspace:z \
