@@ -133,7 +133,7 @@ fi
 case "${STU_AGENT_ENGINE}" in
 	"openshell")
 		openshell sandbox create --tty \
-			--name "$STU_AGENT_CONTAINER_NAME" \
+			--name "${STU_AGENT_CONTAINER_NAME,,}" \
 			--from stu-agent:latest \
 			--provider stuagent \
 			--policy ${STU_AGENT_DIR}/src/openshell/policies/agent.yaml \
